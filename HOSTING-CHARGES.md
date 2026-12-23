@@ -32,9 +32,12 @@ before confirming. Excel workbooks must first be exported to CSV.
 
 The first two columns are Service and Service total. Following columns use the
 first day of each month in D/M/YYYY format, May 2026 through December 2035.
-The last row is Total costs($). Use a single currency across all environments.
-Amounts use a decimal point, optional quoted thousands separators and up to
-two decimal places. Blank and dash cells are missing. Zero is a recorded amount.
+The last row is Total costs($). Transposed CSVs with months in the first column
+are also accepted. Earlier placeholder months are skipped only if their total
+is exactly zero and every service cell is blank or a dash. Use a single currency across all environments.
+Amounts use a decimal point, optional quoted thousands separators and optional
+scientific notation. The original CSV retains full precision. Monthly totals
+and service amounts are rounded independently to cents (half up). Blank and dash cells are missing. Zero is a recorded amount.
 
 Preview lists new, unchanged and replacement months. Check differences between
 the line sum and the source total. Confirming writes the batch together.

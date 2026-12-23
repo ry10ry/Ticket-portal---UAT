@@ -63,3 +63,23 @@ def test_hosting_access_and_monthly_revisions():
 def test_calendar_and_amounts():
     _, bills = parse(Upload(name='costs_SIT_IZ.csv', content=CSV.replace('1/6/2026','1/12/2035')))
     assert bills['2035-12']['services']['Test, service'] == 120001
+
+
+def test_both_layouts_and_empty_leading_month():
+    horizontal = ('Service,Service total,1/4/2026,1/5/2026,1/1/2027\n'
+                  'A($),,,,-2.345\nB($),,,0,2.71E-07\nTotal costs($),,0,0,-2.344999729\n')
+    vertical = ('\ufeffService,A($),B($),Total costs($)\nService total,,,\n'
+                '1/4/2026,,,0\n1/5/2026,,0,0\n1/1/2027,-2.345,2.71E-07,-2.344999729\n')
+    for text in (horizontal, vertical):
+        _, bills = parse(Upload(name='costs_UAT_IZ.csv', content=text))
+        assert bills == {'2026-05': {'services': {'B': 0}, 'total': 0},
+                         '2027-01': {'services': {'A': -235, 'B': 0}, 'total': -234}}
+
+
+def test_invalid_transposed_and_nonempty_earlier_month():
+    import pytest
+    for row in ('1/4/2026,,1e-8', '1/4/2026,2e-8,0', '1/4/2026,0,0', '1/5/2026,0,0',
+                '1/6/2026,1', '1/6/2026,1E+40,0', '1/6/2026,NaN,0'):
+        text = f'Service,A($),Total costs($)\nService total,,\n{row}\n1/5/2026,1,1\n'
+        with pytest.raises(ValueError):
+            parse(Upload(name='costs_SIT_EZ.csv', content=text))
