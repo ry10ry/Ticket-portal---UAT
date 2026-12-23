@@ -81,6 +81,7 @@ class Upload(BaseModel):
 class Batch(BaseModel):
     files: list[Upload] = Field(min_length=1, max_length=6)
     confirm: str | None = None
+    confirm_replacements: StrictBool = False
 
 
 class Note(BaseModel):
@@ -265,9 +266,23 @@ def remark(body: Note, user=Depends(current_user), session: Session = Depends(db
     return note_json(row, user.name)
 
 
+def historical_changes(previous, incoming):
+    before, after = previous['services'], incoming['services']
+    lines = []
+    for name in sorted(before.keys() | after.keys()):
+        old, new = before.get(name), after.get(name)
+        if old != new:
+            lines.append(dict(service=name, previous=old, incoming=new,
+                              delta=(new or 0) - (old or 0)))
+    lines.sort(key=lambda line: -abs(line['delta']))
+    return dict(previous=previous['total'], delta=incoming['total'] - previous['total'],
+                services=lines)
+
+
 @router.post('/upload', dependencies=write)
 def upload(body: Batch, user=Depends(current_user), session: Session = Depends(db)):
     check(session, user, 'upload')
+    can_view = rights(session, user.id)['view']
     current = latest(session)
     summary, changes, files = [], [], {}
     for file in body.files:
@@ -285,14 +300,20 @@ def upload(body: Batch, user=Depends(current_user), session: Session = Depends(d
             revision = old.revision if old else 0
             summary.append(dict(code=code, month=month, state=state, revision=revision,
                                 total=values['total'], difference=sum(values['services'].values()) - values['total']))
+            if state == 'Replace' and can_view and body.confirm is None:
+                summary[-1]['history'] = historical_changes(json.loads(old.payload), values)
             if state != 'Unchanged':
                 changes.append(Bill(code=code, month=month, revision=revision+1, payload=payload))
-    digest = hashlib.sha256(json.dumps([user.id, summary, [f.model_dump() for f in body.files]],
+    # Bind confirmation to the same files, access and stored revisions as the preview.
+    versions = [(item['code'], item['month'], item['revision']) for item in summary]
+    digest = hashlib.sha256(json.dumps([user.id, can_view, versions, [f.model_dump() for f in body.files]],
                                        sort_keys=True).encode()).hexdigest()
     if body.confirm is None:
         return dict(preview=summary, token=digest)
     if body.confirm != digest:
         raise HTTPException(409, 'Bills changed. Preview again before confirming.')
+    if any(row.revision > 1 for row in changes) and not body.confirm_replacements:
+        raise HTTPException(409, 'Review and confirm historical changes before updating.')
     try:
         sources = {}
         for row in changes:

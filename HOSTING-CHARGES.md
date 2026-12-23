@@ -55,3 +55,19 @@ shows up to six months through a single selection or the selected months.
 The upload matrix counts actual environment-month records. Check missing bills
 before interpreting aggregate changes. Totals use the supplied Total costs row.
 Remarks are keyed by environment, billing month and service, with time shown in SGT.
+
+## Historical billing changes
+
+Preview opens **Historical Billing Changes Detected** when any previously
+imported month would change, including service changes with the same total.
+Users with both permissions can compare amounts and expand each month for
+added, removed and adjusted services. A dash means absent. Differences use
+new minus previous, with absent lines treated as zero for the difference.
+The CSV line reconciliation column is independent of the historical change.
+
+Upload-only accounts receive the warning and incoming totals without previous
+amounts or service details. **Cancel** or Escape leaves the whole batch unsaved.
+Use **Review changes** to reopen the dialog. **Confirm Update** commits both
+new and revised months together. Re-preview after changing files, permissions
+or affected revisions. Batches containing only new and unchanged months
+continue to use the normal upload flow.

@@ -25,8 +25,8 @@ def test_hosting_access_and_monthly_revisions():
             assert c.get(path+'data').status_code == 403
         files = [dict(name=f'costs_{code}.csv', content=CSV) for code in CODES]
 
-        def send(items, token=None):
-            return client.post(path+'upload', headers=H, json=dict(files=items, confirm=token))
+        def send(items, token=None, approved=False):
+            return client.post(path+'upload', headers=H, json=dict(files=items, confirm=token, confirm_replacements=approved))
 
         assert send(files).status_code == 403
         admin.post(grant, headers=H, json=upload).raise_for_status()
@@ -44,7 +44,13 @@ def test_hosting_access_and_monthly_revisions():
         changed = [dict(files[0], content=CSV.replace('1202.01', '1202.02'))]
         update = send(changed).json()
         assert [r['state'] for r in update['preview']] == ['Unchanged', 'Replace']
-        assert send(changed, update['token']).json()['saved'] == 1
+        assert 'history' not in update['preview'][1]  # Upload alone cannot read prior charges.
+        assert send(changed, update['token']).status_code == 409
+        admin.post(grant, headers=H, json=dict(view=True, upload=True)).raise_for_status()
+        assert send(changed, update['token'], True).status_code == 409
+        update = send(changed).json()
+        assert update['preview'][1]['history'] == dict(previous=120201, delta=1, services=[])
+        assert send(changed, update['token'], True).json()['saved'] == 1
         admin.post(grant, headers=H, json=view).raise_for_status()
         assert send(files).status_code == 403
         assert client.get(path+'page').status_code == 200
@@ -83,3 +89,40 @@ def test_invalid_transposed_and_nonempty_earlier_month():
         text = f'Service,A($),Total costs($)\nService total,,\n{row}\n1/5/2026,1,1\n'
         with pytest.raises(ValueError):
             parse(Upload(name='costs_SIT_EZ.csv', content=text))
+
+
+def test_review_mixed_batch_before_writing():
+    with TestClient(app) as admin:
+        login(admin, 'admin@example.com')
+        uid = admin.get('/api/me').json()['id']
+        grant = f'/api/hosting/access/{uid}'
+        admin.post(grant, headers=H, json=dict(view=True, upload=True)).raise_for_status()
+
+        def submit(text, token=None, approved=False):
+            files = [dict(name='costs_PRD_IZ.csv', content=text)]
+            return admin.post('/api/hosting/upload', headers=H,
+                              json=dict(files=files, confirm=token, confirm_replacements=approved))
+
+        def current():
+            return admin.get('/api/hosting/data').json()['records']['PRD_IZ']
+
+        before = 'Service,Service total,1/1/2030\nA,,10\nB,,5\nTax,,0\nTotal costs($),,15\n'
+        after = ('Service,Service total,1/1/2030,1/2/2030\nA,,13,7\nC,,2,\n'
+                 'Total costs($),,15,7\n')
+        submit(before, submit(before).json()['token']).raise_for_status()
+        preview = submit(after).json()
+        first, second = preview['preview']
+        assert second['state'] == 'New' and 'history' not in second
+        assert first['history'] == dict(previous=1500, delta=0, services=[
+            dict(service='B', previous=500, incoming=None, delta=-500),
+            dict(service='A', previous=1000, incoming=1300, delta=300),
+            dict(service='C', previous=None, incoming=200, delta=200),
+            dict(service='Tax', previous=0, incoming=None, delta=0),
+        ])
+        assert submit(after, preview['token']).status_code == 409
+        assert current()['2030-01']['services']['A'] == 1000 and '2030-02' not in current()
+        assert submit(after, preview['token'], True).json()['saved'] == 2
+        assert current()['2030-01']['services'] == {'A': 1300, 'C': 200}
+        assert current()['2030-02']['total'] == 700
+        assert submit(after, preview['token'], True).status_code == 409
+        admin.post(grant, headers=H, json=dict(view=False, upload=False)).raise_for_status()
