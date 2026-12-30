@@ -30,7 +30,7 @@ function renderEntries(){$('#entries').innerHTML=selected.entries.map(e=>`<artic
 function toggleAction(){const a=$('#action').value,commentOnly=me.role==='infra'&&selected?.status==='Closed';$('#actionLabel').hidden=commentOnly&&!selected.can_reopen;
 const reopening=a==='reopen';
 $('#actionForm').querySelector('button').textContent=reopening?'Reopen Ticket':'Save & update';
-$('#actionForm').querySelector('h3').textContent=reopening?'Reopen within 60 days of automatic closure':'Update ticket';
+$('#actionForm').querySelector('h3').textContent=reopening?'Reopen Ticket':'Update ticket';
 $('#commentLabel').textContent=reopening?'Reopen reason (required · shared with the WhatsApp group when enabled)':a==='cancel'?'Cancellation reason':commentOnly?'Comment':'Comment / reason / resolution';$('#assigneeLabel').hidden=a!=='assign';$('#minutesLabel').hidden=a!=='worklog';$('#actionForm').elements.text.required=!['assign','severity'].includes(a)&&!(me.role!=='requester'&&a==='note'&&!commentOnly)}
 $('#action').onchange=toggleAction;$('#search').oninput=()=>{page=1;render()};$('#statusFilter').onchange=()=>{page=1;render()};$('#assigneeFilter').onchange=()=>{page=1;render()};$('#visibilityFilter').onchange=()=>{page=1;render()};$('#prevPage').onclick=()=>{if(page>1){page--;render()}};$('#nextPage').onclick=()=>{page++;render()};
 $('#loginForm').onsubmit=async e=>{e.preventDefault();try{await api('/login',Object.fromEntries(new FormData(e.target)));await start()}catch(x){toast(x.message)}};

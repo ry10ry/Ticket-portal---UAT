@@ -398,7 +398,7 @@ def reopen_fault(session, ticket, user, body):
     if body.severity is not None or body.assignee_id is not None or body.minutes:
         raise HTTPException(422, 'Reopening does not change assignment or severity')
     if not can_reopen(session, ticket, user):
-        raise HTTPException(409, 'Only automatically closed tickets can be reopened within 60 days')
+        raise HTTPException(409, 'This ticket is no longer eligible for reopening.')
     # Claim the specific closure before writing history or scheduling notifications.
     changed = session.execute(update(Ticket).where(
         Ticket.id == ticket.id, Ticket.status == 'Closed', Ticket.closed_at == ticket.closed_at
